@@ -81,6 +81,11 @@ textarea{min-height:120px;resize:vertical}
 dialog{border:1px solid var(--bd);border-radius:14px;padding:0;background:var(--card);color:var(--tx);width:min(340px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .sh{display:grid;gap:8px;padding:16px}.sh h2{font-size:17px;margin:0 0 4px}.sh .b{min-height:46px}
+.dt img,.mg img{display:block;max-width:100%;max-height:320px;border-radius:8px;background:#fff}
+.dt img{margin-top:8px}.card .mg img{align-self:flex-start;max-width:calc(100% - 24px);max-height:110px;margin:8px 12px 0}
+.b.i{background:#be185d;color:#fff}
+.card .hd~.row.six{gap:4px}.card .hd~.row.six .b{padding:8px 4px;font-size:12.5px}
+#fPrev{max-width:min(100%,260px);max-height:260px;border-radius:10px;border:1px solid var(--bd);display:block;background:#fff;margin-bottom:8px}
 footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 </style>
 </head>
@@ -114,6 +119,10 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
       <input id="fLink" maxlength="5000" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…">
       <div class="lb"><label for="fText">Nội dung</label><button class="b k" type="button" data-paste="fText">Dán</button></div>
       <textarea id="fText" maxlength="15000" placeholder="Đoạn chữ cần sao chép nhanh"></textarea>
+      <div class="lb"><span>Ảnh (mã QR…)</span></div>
+      <img id="fPrev" alt="Ảnh của mục này" hidden>
+      <div class="row"><button class="b i" type="button" id="fPick">Chọn ảnh</button><button class="b k" type="button" id="fPasteImg">Dán ảnh</button><button class="b d" type="button" id="fDrop" hidden>Bỏ ảnh</button></div>
+      <input id="fFile" type="file" accept="image/*" hidden>
       <div class="row" style="margin-top:12px"><button class="b p" type="submit">Lưu</button><button class="b" type="button" id="fCancel" hidden>Huỷ sửa</button></div>
     </form>
   </section>
@@ -135,7 +144,11 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
   </section>
 </main>
 <dialog id="shDlg" aria-labelledby="shH"><div class="sh"><h2 id="shH">Chia sẻ tới</h2>
+  <button class="b p" type="button" id="shBoth">Ảnh và nội dung</button>
+  <button class="b i" type="button" id="shImg">Chỉ ảnh</button>
+  <button class="b s" type="button" id="shTxt">Chỉ nội dung</button>
   <button class="b s" type="button" id="shZalo">Zalo</button>
+  <button class="b i" type="button" id="shZaloImg">Zalo: gửi ảnh</button>
   <button class="b d" type="button" id="shMail">Gmail</button>
   <button class="b n" type="button" id="shFb">Facebook (chỉ link)</button>
   <button class="b k" type="button" id="shMore">Ứng dụng khác…</button>
@@ -144,7 +157,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.8';
+const APP_VERSION = '2026.12.04.9';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -178,6 +191,70 @@ function busyStart(btn) {
   };
 }
 
+/* ---------- Ảnh (lưu trong IndexedDB của máy, đồng bộ qua máy chủ) ---------- */
+const imgs = new Map();   // mã -> {id, blob, up, url}
+const IMG_ID = /^i[a-z0-9]{6,40}$/, IMG_TYPE = /^image\/(png|jpeg)$/;
+function idb(mode, fn) {
+  return new Promise((ok, bad) => {
+    const o = indexedDB.open('pvalink', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('img', { keyPath: 'id' });
+    o.onerror = () => bad(o.error);
+    o.onsuccess = () => {
+      const db = o.result, tx = db.transaction('img', mode), r = fn(tx.objectStore('img'));
+      tx.oncomplete = () => { db.close(); ok(r && r.result); };
+      tx.onerror = tx.onabort = () => { db.close(); bad(tx.error); };
+    };
+  });
+}
+async function imgPut(id, blob, up) { await idb('readwrite', s => s.put({ id, blob, up })); imgSet({ id, blob, up }); }
+function imgSet(r) { const o = imgs.get(r.id); if (o) { o.up = r.up; return; } r.url = URL.createObjectURL(r.blob); imgs.set(r.id, r); }
+async function imgLoad() { try { for (const r of await idb('readonly', s => s.getAll())) imgSet(r); } catch (e) { } }
+async function imgPurge() {
+  const used = new Set(items.filter(x => !x.deleted && x.img).map(x => x.img));
+  for (const [id, r] of [...imgs]) if (!used.has(id)) { imgs.delete(id); URL.revokeObjectURL(r.url); try { await idb('readwrite', s => s.delete(id)); } catch (e) { } }
+}
+const toBlob = (c, type, q) => new Promise((ok, bad) => c.toBlob(b => b ? ok(b) : bad(Error('Không xử lý được ảnh')), type, q));
+async function drawImg(blob, max) {
+  const u = URL.createObjectURL(blob), m = new Image();
+  try {
+    await new Promise((ok, bad) => { m.onload = ok; m.onerror = () => bad(Error('Không đọc được ảnh này')); m.src = u; });
+    const k = Math.min(1, max / Math.max(m.naturalWidth, m.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(m.naturalWidth * k)); c.height = Math.max(1, Math.round(m.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(u); }
+}
+// Vẽ lại ảnh cho nhẹ (tối đa 600 KB) và bỏ thông tin vị trí chụp. Ảnh PNG như mã QR giữ nguyên độ nét nếu đủ nhẹ.
+async function shrink(blob) {
+  const MAX = 600 * 1024; let c = await drawImg(blob, 1600), b;
+  if (blob.type === 'image/png') { b = await toBlob(c, 'image/png'); if (b.size <= MAX) return b; }
+  for (const [px, q] of [[1600, .92], [1600, .8], [1200, .8], [900, .75], [700, .6]]) {
+    if (px < 1600) c = await drawImg(blob, px);
+    b = await toBlob(c, 'image/jpeg', q); if (b.size <= MAX) return b;
+  }
+  throw Error('Ảnh quá lớn');
+}
+const toPng = async b => b.type === 'image/png' ? b : toBlob(await drawImg(b, 1600), 'image/png');
+const b64 = blob => new Promise((ok, bad) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = bad; f.readAsDataURL(blob); });
+function unb64(data, type) {
+  if (!IMG_TYPE.test(type)) throw Error('Ảnh không hợp lệ');
+  return new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type });
+}
+async function writeImg(id) {
+  const r = imgs.get(id); if (!r) return false;
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(r.blob) })]); return true; } catch (e) { return false; }
+}
+async function copyImg(id, card) {
+  if (!imgs.has(id)) return toast('Ảnh đang tải về, thử lại sau giây lát');
+  if (!await writeImg(id)) return toast('Trình duyệt không cho sao chép ảnh. Hãy dùng Chia sẻ');
+  toast('Đã sao chép ảnh', 'Chia sẻ', () => share('', '', id));
+  if (card) { card.classList.add('ok'); setTimeout(() => card.classList.remove('ok'), 1200); }
+}
+function imgEl(it) {
+  const r = imgs.get(it.img); if (!r) return el('div', 'mu', 'Đang tải ảnh…');
+  const m = el('img'); m.src = r.url; m.alt = 'Ảnh: ' + it.title; return m;
+}
+
 /* ---------- Sao chép ---------- */
 function compose(it) {
   const p = cfg.order === 'link' ? [it.link, it.text] : [it.text, it.link];
@@ -197,21 +274,41 @@ async function copyText(s, msg, card) {
   if (card) { card.classList.add('ok'); setTimeout(() => card.classList.remove('ok'), 1200); }
 }
 // Điện thoại: bảng chia sẻ của máy (Zalo, Tin nhắn, Ghi chú…). Máy tính: bảng chọn trong app.
-let sharing = false, shText = '', shTitle = '';
+let sharing = false, shText = '', shTitle = '', shId = '';
 const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-async function sysShare(s) {   // true = đã mở được bảng chia sẻ (kể cả khi bấm huỷ)
-  if (!navigator.share) return false;
+function shData(text, id) {
+  const o = {}; if (text) o.text = text;
+  const r = id && imgs.get(id);
+  if (r) o.files = [new File([r.blob], 'anh.' + (r.blob.type === 'image/png' ? 'png' : 'jpg'), { type: r.blob.type })];
+  return o;
+}
+const canShare = o => !!navigator.share && (!o.files || !!(navigator.canShare && navigator.canShare(o)));
+async function sysShare(text, id) {   // true = đã mở được bảng chia sẻ (kể cả khi bấm huỷ)
+  const o = shData(text, id);
+  if (!(o.text || o.files) || !canShare(o)) return false;
   if (sharing) return true;
   sharing = true;
-  try { await navigator.share({ text: s }); return true; }
+  try { await navigator.share(o); return true; }
   catch (e) { return e.name === 'AbortError'; }
   finally { sharing = false; }
 }
-async function share(s, title) {
-  if (isPhone() && await sysShare(s)) return;
-  shText = s; shTitle = title || '';
-  $('shFb').hidden = !/https?:\/\/\S+/.test(s); $('shMore').hidden = !navigator.share;
+async function share(s, title, id) {
+  if (id && !imgs.has(id)) { toast('Ảnh đang tải về, thử lại sau giây lát'); return; }
+  const ph = isPhone() && canShare(shData(s, id)), both = !!(s && id);
+  if (ph && !both && await sysShare(s, id)) return;
+  shText = s; shTitle = title || ''; shId = id || '';
+  const show = (k, v) => $(k).hidden = !v;
+  for (const k of ['shBoth', 'shImg', 'shTxt']) show(k, ph && both);
+  show('shZalo', !(ph && both) && s); show('shZaloImg', !(ph && both) && id);
+  $('shZalo').textContent = both ? 'Zalo: gửi nội dung' : 'Zalo';
+  show('shMail', !(ph && both) && s); show('shFb', !(ph && both) && /https?:\/\/\S+/.test(s));
+  show('shMore', !(ph && both) && canShare(shData(s, id)));
   if (!$('shDlg').open) $('shDlg').showModal();
+}
+async function sendZaloImg(id) {
+  if (!await writeImg(id)) return toast('Trình duyệt không cho sao chép ảnh');
+  toast('Đã chép ảnh. Chọn người nhận trong Zalo rồi dán (Ctrl+V)');
+  openZalo();
 }
 async function sendZalo(s) {
   if (!await writeClip(s)) return toast('Trình duyệt không cho sao chép');
@@ -227,10 +324,13 @@ function openable(l) {
 }
 
 const shDo = fn => () => { $('shDlg').close(); fn(); };
+for (const [k, fn] of [['shBoth', () => sysShare(shText, shId)], ['shImg', () => sysShare('', shId)], ['shTxt', () => sysShare(shText)]])
+  $(k).onclick = shDo(async () => { if (!await fn()) toast('Máy này không mở được bảng chia sẻ'); });
+$('shZaloImg').onclick = shDo(() => sendZaloImg(shId));
 $('shZalo').onclick = shDo(() => sendZalo(shText));
 $('shMail').onclick = shDo(() => openTab('https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(shTitle) + '&body=' + encodeURIComponent(shText.slice(0, 1500))));
 $('shFb').onclick = shDo(() => openTab('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shText.match(/https?:\/\/\S+/)[0])));
-$('shMore').onclick = shDo(async () => { if (!await sysShare(shText)) toast('Máy này không mở được bảng chia sẻ'); });
+$('shMore').onclick = shDo(async () => { if (!await sysShare(shText, shId)) toast('Máy này không mở được bảng chia sẻ'); });
 $('shClose').onclick = () => $('shDlg').close();
 $('shDlg').onclick = e => { if (e.target === $('shDlg')) $('shDlg').close(); };
 
@@ -259,20 +359,25 @@ function renderList() {
     m.append(el('div', 't', (it.pin ? '📌 ' : '') + it.title));
     if (tab !== 'copy' && it.link) m.append(el('div', 'l', it.link));
     if (tab !== 'copy' && it.text) m.append(el('div', 'x', it.text));
-    const both = it.link && it.text;
-    const doCopy = () => copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c);
+    if (tab !== 'copy' && it.img) m.append(imgEl(it));
+    const both = it.link && it.text, many = [it.link, it.text, it.img].filter(Boolean).length > 1;
+    const doCopy = () => it.img && !both && !it.link && !it.text ? copyImg(it.img, c) : copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c);
     if (tab === 'copy') {
       const d = el('div', 'dt');   // bấm tiêu đề để xem / thu gọn nội dung
       if (it.link) d.append(el('div', 'dl', it.link));
       if (it.text) d.append(el('div', '', it.text));
+      if (it.img) d.append(imgEl(it));
       const show = () => { d.hidden = !opened.has(it.id); m.setAttribute('aria-expanded', !d.hidden); };
       m.onclick = () => { if (!opened.delete(it.id)) opened.add(it.id); show(); };
       show(); c.append(m, d);
       r.append(btn('Sao chép', doCopy, 'p'));
-      if (both) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c), 'k'), btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c), 'n'));
-      r.append(btn('Chia sẻ', () => share(compose(it), it.title), 's'));
+      if (many && it.link) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c), 'k'));
+      if (many && it.text) r.append(btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c), 'n'));
+      if (many && it.img) r.append(btn('Ảnh', () => copyImg(it.img, c), 'i'));
+      r.append(btn('Chia sẻ', () => share(compose(it), it.title, it.img), 's'));
       const u = openable(it.link);
       if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener'), 'o'));
+      if (r.childElementCount > 5) r.classList.add('six');
     } else {
       m.onclick = () => edit(it);
       r.append(btn('Sửa', () => edit(it), 's'), btn(it.pin ? 'Bỏ ghim' : 'Ghim lên đầu', () => change(it, { pin: !it.pin }), 'o'),
@@ -297,21 +402,58 @@ function change(it, o) {
 
 /* ---------- Biểu mẫu ---------- */
 function edit(it) {
-  editId = it.id; $('fTitle').value = it.title; $('fLink').value = it.link; $('fText').value = it.text;
+  editId = it.id; fImg = it.img ? { id: it.img } : null; fShow(); $('fTitle').value = it.title; $('fLink').value = it.link; $('fText').value = it.text;
   $('formTitle').textContent = 'Sửa mục'; $('fCancel').hidden = false; scrollTo({ top: 0 }); $('fTitle').focus();
 }
-function resetForm() { editId = null; $('form').reset(); $('formTitle').textContent = 'Thêm mục mới'; $('fCancel').hidden = true; }
+let fImg = null, fBusy = false;   // {id} ảnh đã có, {blob,url} ảnh mới
+function fShow() {
+  const u = fImg && (fImg.url || (imgs.get(fImg.id) || {}).url);
+  $('fPrev').hidden = !u; if (u) $('fPrev').src = u; else $('fPrev').removeAttribute('src');
+  $('fDrop').hidden = !fImg;
+}
+async function fTake(blob) {
+  if (!blob || fBusy) return;
+  fBusy = true; const stop = busyStart($('fPick'));
+  try { const b = await shrink(blob); fClear(); fImg = { blob: b, url: URL.createObjectURL(b) }; }
+  catch (e) { toast(e.message || 'Không đọc được ảnh'); }
+  finally { fBusy = false; stop(); fShow(); }
+}
+function fClear() { if (fImg && fImg.url) URL.revokeObjectURL(fImg.url); fImg = null; fShow(); }
+$('fPick').onclick = () => $('fFile').click();
+$('fFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; fTake(f); };
+$('fDrop').onclick = fClear;
+$('fPasteImg').onclick = async () => {
+  try {
+    for (const c of await navigator.clipboard.read()) { const ty = c.types.find(x => x.startsWith('image/')); if (ty) return fTake(await c.getType(ty)); }
+    toast('Bộ nhớ tạm không có ảnh');
+  } catch (e) { toast('Trình duyệt không cho dán. Hãy dùng Ctrl+V hoặc Chọn ảnh'); }
+};
+document.addEventListener('paste', e => {
+  if (!linked() || tab !== 'manage' || !e.clipboardData || e.clipboardData.getData('text/plain')) return;
+  const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); fTake(f); }
+});
+function resetForm() { fClear(); editId = null; $('form').reset(); $('formTitle').textContent = 'Thêm mục mới'; $('fCancel').hidden = true; }
 $('fCancel').onclick = resetForm;
-$('form').onsubmit = e => {
+$('form').onsubmit = async e => {
   e.preventDefault();
+  if (fBusy) return;
   const link = $('fLink').value.trim(), text = $('fText').value.trim() ? $('fText').value : '';
-  if (!link && !text) { toast('Cần nhập link hoặc nội dung'); $('fLink').focus(); return; }
-  const title = $('fTitle').value.trim() || (text.trim() || link).split('\n')[0].slice(0, 60);
+  if (!link && !text && !fImg) { toast('Cần nhập link, nội dung hoặc ảnh'); $('fLink').focus(); return; }
+  const title = $('fTitle').value.trim() || (text.trim() || link || 'Ảnh').split('\n')[0].slice(0, 60);
+  let img = fImg ? fImg.id || '' : '';
+  if (fImg && fImg.blob) {
+    const id = 'i' + newId().slice(1);
+    fBusy = true;
+    try { await imgPut(id, fImg.blob, false); img = id; }
+    catch (err) { toast('Không lưu được ảnh: bộ nhớ trình duyệt đầy hoặc bị chặn'); return; }
+    finally { fBusy = false; }
+  }
   const old = editId && items.find(x => x.id === editId);
-  if (old) change(old, { title, link, text, deleted: false });
+  if (old) change(old, { title, link, text, img, deleted: false });
   else {
     const now = Date.now();
-    items.push({ id: newId(), title, link, text, pin: false, created: now, updated: now, deleted: false, dirty: true });
+    items.push({ id: newId(), title, link, text, img, pin: false, created: now, updated: now, deleted: false, dirty: true });
     save(); syncSoon();
   }
   resetForm(); render(); toast('Đã lưu');
@@ -337,31 +479,63 @@ function sync() {
   status();
   return running;
 }
-async function doSync() {
-  const key = cfg.key, sent = items.filter(x => x.dirty).map(({ dirty, ...x }) => x);
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
+async function api(key, body) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
   try {
-    const r = await fetch(SERVER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, items: sent }), signal: ctl.signal });
+    const r = await fetch(SERVER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, ...body }), signal: ctl.signal });
     const j = JSON.parse(await r.text());
     if (!j.ok) throw Error(j.error || 'Máy chủ báo lỗi');
+    return j;
+  } finally { clearTimeout(to); }
+}
+async function imgUpload(key) {   // gửi ảnh mới trước, rồi mới gửi mục dùng ảnh đó
+  for (const id of new Set(items.filter(x => !x.deleted && x.img).map(x => x.img))) {
+    const r = imgs.get(id); if (!r || r.up) continue;
+    const j = await api(key, { op: 'imgPut', id, type: r.blob.type, data: await b64(r.blob) });
+    if (j.img !== id) throw Error('Máy chủ chưa hỗ trợ ảnh, cần cập nhật Code.gs');
+    r.up = true; idb('readwrite', s => s.put({ id, blob: r.blob, up: true })).catch(() => { });
+  }
+}
+let fetching = false;
+async function imgFetch() {   // tải sẵn ảnh từ máy khác để chia sẻ được ngay
+  if (fetching || !linked()) return;
+  fetching = true; const key = cfg.key; let n = 0;
+  try {
+    for (const x of [...items]) {
+      if (x.deleted || !x.img || imgs.has(x.img)) continue;
+      let j; try { j = await api(key, { op: 'imgGet', id: x.img }); } catch (e) { if (e instanceof TypeError || e.name === 'AbortError') break; continue; }
+      if (cfg.key !== key || !linked()) return;
+      if (j.img !== x.img) break;
+      await imgPut(x.img, unb64(j.data, j.type), true); n++;
+    }
+  } catch (e) { } finally { fetching = false; if (n && linked() && tab !== 'set') { renderList(); fShow(); } }
+}
+async function doSync() {
+  const key = cfg.key; let imgErr = '';
+  try {
+    await imgReady;
+    try { await imgUpload(key); } catch (e) { if (e instanceof TypeError || e.name === 'AbortError') throw e; imgErr = e.message; }
+    const sent = items.filter(x => x.dirty && (x.deleted || !x.img || !imgs.has(x.img) || imgs.get(x.img).up)).map(({ dirty, ...x }) => x);
+    const j = await api(key, { items: sent });
     if (key !== cfg.key) return false;
     const at = new Map(sent.map(x => [x.id, x.updated]));
     const map = new Map(items.map(x => [x.id, x.dirty && at.get(x.id) === x.updated ? { ...x, dirty: false } : x]));
     for (const x of j.items) { const l = map.get(x.id); if (!l || x.updated > l.updated) map.set(x.id, x); }
     const next = [...map.values()], changed = JSON.stringify(next) !== JSON.stringify(items);
-    items = next; syncErr = '';
+    items = next; syncErr = imgErr;
     if (changed) { save(); if (linked() && tab !== 'set') renderList(); }
+    setTimeout(imgFetch, 0);
     return true;
   } catch (e) {
     syncErr = e.name === 'AbortError' ? 'Máy chủ không phản hồi' : e instanceof TypeError ? 'Không có mạng hoặc sai URL' : e instanceof SyntaxError ? 'Máy chủ trả về sai dạng (kiểm tra quyền "Bất kỳ ai")' : e.message;
     if (cfg.authed && key === cfg.key && /^Sai mã/.test(syncErr)) { delete cfg.authed; delete cfg.key; saveCfg(); render(); loginErr('Mã truy cập không đúng hoặc đã đổi. Hãy đăng nhập lại.'); }
     return false;
-  } finally { clearTimeout(to); }
+  }
 }
 async function syncUI(b) {
   const stop = busyStart(b); let ok;
   try { ok = await sync(); } finally { stop(); }
-  toast(ok ? 'Đã đồng bộ' : 'Chưa đồng bộ được: ' + (syncErr || 'thử lại sau'));
+  toast(ok && !syncErr ? 'Đã đồng bộ' : 'Chưa đồng bộ được: ' + (syncErr || 'thử lại sau'));
   return ok;
 }
 $('sync').onclick = () => syncUI($('sync'));
@@ -376,7 +550,7 @@ async function login(key) {
     items = items.map(x => ({ ...x, dirty: true }));   // mục còn trên máy này sẽ được gửi lên
     running = doSync();
     const ok = await running.finally(() => { running = null; });
-    if (ok) { cfg.authed = true; saveCfg(); $('lKey').value = ''; tab = 'copy'; $('q').value = ''; render(); toast('Đã đăng nhập'); }
+    if (ok) { cfg.authed = true; saveCfg(); $('lKey').value = ''; tab = 'copy'; $('q').value = ''; render(); imgFetch(); toast('Đã đăng nhập'); }
     else { delete cfg.key; loginErr(syncErr || 'Chưa đăng nhập được, thử lại'); }
   } finally { stop(); }
 }
@@ -386,13 +560,21 @@ $('logout').onclick = () => {
   const n = items.filter(x => x.dirty).length;
   if (!confirm(n ? 'Còn ' + n + ' mục CHƯA đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi máy này?')) return;
   clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; saveCfg();
-  items = []; opened.clear(); shText = shTitle = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
+  for (const r of imgs.values()) URL.revokeObjectURL(r.url);
+  imgs.clear(); idb('readwrite', s => s.clear()).catch(() => { });
+  items = []; opened.clear(); shText = shTitle = shId = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
 };
 $('order').onchange = () => { cfg.order = $('order').value; saveCfg(); toast('Đã lưu'); };
 
 /* ---------- Sao lưu ---------- */
-$('exp').onclick = () => {
-  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(items.filter(x => !x.deleted).map(({ dirty, ...x }) => x), null, 1)], { type: 'application/json' }));
+$('exp').onclick = async () => {
+  const out = [];
+  for (const { dirty, ...x } of items) {
+    if (x.deleted) continue;
+    const r = x.img && imgs.get(x.img);
+    out.push(r ? { ...x, imgData: { type: r.blob.type, data: await b64(r.blob) } } : x);
+  }
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
   a.href = u; a.download = 'PVA-Link-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
 };
 $('imp').onclick = () => $('impFile').click();
@@ -402,10 +584,15 @@ $('impFile').onchange = async e => {
     const a = JSON.parse(await f.text()); if (!Array.isArray(a)) throw 0;
     const now = Date.now(); let n = 0;
     for (const x of a) {
-      if (!x || !(x.link || x.text)) continue;
+      if (!x || !(x.link || x.text || x.img)) continue;
       const i = items.findIndex(y => y.id === x.id);
       if (i >= 0 && !items[i].deleted) continue;
-      const it = { id: /^k[a-z0-9]{6,40}$/.test(x.id) ? x.id : newId(), title: String(x.title || x.text || x.link).slice(0, 300), link: String(x.link || '').slice(0, 5000), text: String(x.text || '').slice(0, 15000), pin: !!x.pin, created: Number(x.created) || now, updated: now, deleted: false, dirty: true };
+      let img = IMG_ID.test(x.img || '') ? x.img : '';
+      if (img && x.imgData && !imgs.has(img)) {
+        const blob = unb64(String(x.imgData.data), String(x.imgData.type));
+        if (blob.size > 660000) img = ''; else await imgPut(img, blob, false);
+      }
+      const it = { id: /^k[a-z0-9]{6,40}$/.test(x.id) ? x.id : newId(), title: String(x.title || x.text || x.link || 'Ảnh').slice(0, 300), img, link: String(x.link || '').slice(0, 5000), text: String(x.text || '').slice(0, 15000), pin: !!x.pin, created: Number(x.created) || now, updated: now, deleted: false, dirty: true };
       if (i >= 0) items[i] = it; else items.push(it);
       n++;
     }
@@ -417,12 +604,13 @@ $('impFile').onchange = async e => {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); scrollTo(0, 0); });
 $('q').oninput = renderList;
 $('q').onfocus = $('q').onpointerdown = () => { $('q').readOnly = false; };   // chặn trình duyệt tự điền
-addEventListener('storage', e => { if (e.key === 'pvalink.items') { items = load('pvalink.items', []); render(); } if (e.key === 'pvalink.cfg') { cfg = load('pvalink.cfg', {}); $('order').value = cfg.order || 'text'; render(); } });
+addEventListener('storage', e => { if (e.key === 'pvalink.items') { items = load('pvalink.items', []); imgLoad().then(render); } if (e.key === 'pvalink.cfg') { cfg = load('pvalink.cfg', {}); $('order').value = cfg.order || 'text'; render(); } });
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 $('ver').textContent = APP_VERSION;
 $('order').value = cfg.order || 'text';
-render(); sync();
+const imgReady = Promise.race([imgLoad().then(imgPurge).catch(() => { }), new Promise(r => setTimeout(r, 4000))]);   // bộ nhớ ảnh kẹt thì không chặn app
+render(); sync(); imgReady.then(() => { if (imgs.size) render(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 </script>

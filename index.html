@@ -35,14 +35,19 @@ nav button[aria-selected=true]{background:#fbbf24;color:#1f1300}
 main{max-width:1112px;margin:auto;padding:14px 16px}
 input,textarea,select{width:100%;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:11px 12px;font-size:16px}
 textarea{min-height:120px;resize:vertical}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px;align-items:start}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .card .main{flex:1;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;background:none;text-align:left;padding:13px 14px;width:100%;min-width:0}
 .card .main:hover{background:var(--soft)}
 .card .hd{flex:none;background:var(--head);padding:10px 12px;font-size:17px}
-.card .hd:hover{background:var(--head);text-decoration:underline}
-.card .hd+.row{padding:8px;gap:5px}
-.card .hd+.row .b{padding:8px 7px;font-size:13px;white-space:nowrap}
+.card .hd:hover{background:var(--head);filter:brightness(.96)}
+.card .hd{flex-direction:row;justify-content:space-between;align-items:center;gap:10px}
+.card .hd::after{content:"▾";color:var(--ac);transition:transform .15s}
+.card .hd[aria-expanded=true]::after{transform:rotate(180deg)}
+.dt{padding:10px 12px 4px;overflow-wrap:anywhere;font-size:15px;user-select:text;-webkit-user-select:text}
+.dt div{white-space:pre-wrap}.dt div+div{margin-top:8px}.dt .dl{color:var(--ac)}
+.card .hd~.row{padding:8px;gap:5px}
+.card .hd~.row .b{flex:1 1 auto;padding:8px 7px;font-size:13px;white-space:nowrap}
 .card .mg{padding:0 0 12px}
 .card .mg .t{background:var(--head);padding:10px 12px;font-size:17px}
 .card .mg .l,.card .mg .x{margin:7px 12px 0}
@@ -139,7 +144,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.7';
+const APP_VERSION = '2026.12.04.8';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -230,6 +235,7 @@ $('shClose').onclick = () => $('shDlg').close();
 $('shDlg').onclick = e => { if (e.target === $('shDlg')) $('shDlg').close(); };
 
 /* ---------- Danh sách ---------- */
+const opened = new Set();
 const plain = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 function btn(txt, fn, cls) { const b = el('button', 'b ' + (cls || ''), txt); b.type = 'button'; b.onclick = fn; return b; }
@@ -251,13 +257,17 @@ function renderList() {
     const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main mg'), r = el('div', 'row');
     m.type = 'button';
     m.append(el('div', 't', (it.pin ? '📌 ' : '') + it.title));
-    if (tab === 'copy') m.title = compose(it);   // rê chuột để xem, thẻ chỉ hiện tiêu đề cho gọn
     if (tab !== 'copy' && it.link) m.append(el('div', 'l', it.link));
     if (tab !== 'copy' && it.text) m.append(el('div', 'x', it.text));
     const both = it.link && it.text;
     const doCopy = () => copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c);
     if (tab === 'copy') {
-      m.onclick = doCopy;
+      const d = el('div', 'dt');   // bấm tiêu đề để xem / thu gọn nội dung
+      if (it.link) d.append(el('div', 'dl', it.link));
+      if (it.text) d.append(el('div', '', it.text));
+      const show = () => { d.hidden = !opened.has(it.id); m.setAttribute('aria-expanded', !d.hidden); };
+      m.onclick = () => { if (!opened.delete(it.id)) opened.add(it.id); show(); };
+      show(); c.append(m, d);
       r.append(btn('Sao chép', doCopy, 'p'));
       if (both) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c), 'k'), btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c), 'n'));
       r.append(btn('Chia sẻ', () => share(compose(it), it.title), 's'));
@@ -272,7 +282,8 @@ function renderList() {
           toast('Đã xoá "' + it.title.slice(0, 40) + '"', 'Hoàn tác', () => { const x = items.find(y => y.id === it.id); if (x) change(x, { deleted: false }); });
         }, 'd'));
     }
-    c.append(m, r); f.append(c);
+    if (tab !== 'copy') c.append(m);
+    c.append(r); f.append(c);
   }
   $('list').replaceChildren(f);
   $('empty').hidden = !!ls.length;
@@ -375,7 +386,7 @@ $('logout').onclick = () => {
   const n = items.filter(x => x.dirty).length;
   if (!confirm(n ? 'Còn ' + n + ' mục CHƯA đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi máy này?')) return;
   clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; saveCfg();
-  items = []; shText = shTitle = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
+  items = []; opened.clear(); shText = shTitle = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
 };
 $('order').onchange = () => { cfg.order = $('order').value; saveCfg(); toast('Đã lưu'); };
 

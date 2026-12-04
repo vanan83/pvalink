@@ -14,8 +14,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#f1f5f4;--card:#fff;--tx:#12211f;--mu:#5b6b69;--bd:#d8e1df;--ac:#0f766e;--act:#fff;--soft:#e0f2ef;--err:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#16211f;--tx:#e8f1ef;--mu:#9bb0ac;--bd:#2a3936;--ac:#2dd4bf;--act:#06211d;--soft:#173531;--err:#ff8a80}}
+:root{--bg:#f1f5f4;--card:#fff;--tx:#12211f;--mu:#5b6b69;--bd:#d8e1df;--ac:#0f766e;--act:#fff;--soft:#e0f2ef;--head:#c9e8e3;--sh:#1d4ed8;--sht:#fff;--err:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#16211f;--tx:#e8f1ef;--mu:#9bb0ac;--bd:#2a3936;--ac:#2dd4bf;--act:#06211d;--soft:#173531;--head:#1d453f;--sh:#93b4ff;--sht:#0b1a3a;--err:#ff8a80}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -39,6 +39,11 @@ textarea{min-height:120px;resize:vertical}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .card .main{flex:1;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;background:none;text-align:left;padding:13px 14px;width:100%;min-width:0}
 .card .main:hover{background:var(--soft)}
+.card .hd{flex:none;background:var(--head);padding:10px 12px;font-size:17px}
+.card .hd:hover{background:var(--head);text-decoration:underline}
+.card .hd+.row{padding:8px;gap:5px}
+.card .hd+.row .b{padding:8px 7px;font-size:13px;white-space:nowrap}
+.b.s{background:var(--sh);border-color:var(--sh);color:var(--sht)}
 .card.ok{border-color:var(--ac);background:var(--soft)}
 .t{font-weight:700;overflow-wrap:anywhere}
 .l,.x{font-size:14px;color:var(--mu);overflow:hidden;margin-top:3px;flex-shrink:0}
@@ -127,7 +132,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.5';
+const APP_VERSION = '2026.12.04.6';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -236,18 +241,19 @@ function renderList() {
     .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.created - a.created);
   const f = document.createDocumentFragment();
   for (const it of ls) {
-    const c = el('div', 'card'), m = el('button', 'main'), r = el('div', 'row');
+    const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main'), r = el('div', 'row');
     m.type = 'button';
     m.append(el('div', 't', (it.pin ? '📌 ' : '') + it.title));
-    if (it.link) m.append(el('div', 'l', it.link));
-    if (it.text) m.append(el('div', 'x', it.text));
+    if (tab === 'copy') m.title = compose(it);   // rê chuột để xem, thẻ chỉ hiện tiêu đề cho gọn
+    if (tab !== 'copy' && it.link) m.append(el('div', 'l', it.link));
+    if (tab !== 'copy' && it.text) m.append(el('div', 'x', it.text));
     const both = it.link && it.text;
     const doCopy = () => copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c);
     if (tab === 'copy') {
       m.onclick = doCopy;
       r.append(btn('Sao chép', doCopy, 'p'));
-      if (both) r.append(btn('Chỉ link', () => copyText(it.link, 'Đã sao chép link', c)), btn('Chỉ nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c)));
-      r.append(btn('Chia sẻ', () => share(compose(it), it.title)));
+      if (both) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c)), btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c)));
+      r.append(btn('Chia sẻ', () => share(compose(it), it.title), 's'));
       const u = openable(it.link);
       if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener')));
     } else {

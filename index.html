@@ -91,6 +91,10 @@ textarea{min-height:120px;resize:vertical}
 .card .row .b{border-color:transparent}
 .card .row .b:hover{filter:brightness(.94)}
 @media(prefers-color-scheme:dark){.card .row .b.p{background:#12403a;color:#99f6e4}.card .row .b.k{background:#123c49;color:#a5f3fc}.card .row .b.n{background:#33265c;color:#ddd6fe}.card .row .b.i{background:#4a1a35;color:#fbcfe8}.card .row .b.s{background:#1c2f5c;color:#bfdbfe}.card .row .b.o{background:#4a2a12;color:#fed7aa}.card .row .b.d{background:#4c1c1c;color:#fecaca}.card .row .b:hover{filter:brightness(1.2)}}
+#chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+#chips button{border:0;border-radius:99px;padding:8px 14px;min-height:38px;font-size:14px;font-weight:600;background:var(--head)}
+#chips button[aria-pressed=true]{background:#fbbf24;color:#1f1300}
+#vDlg .sh label{font-weight:600;font-size:14px}#vDlg .sh{max-height:80vh;overflow:auto}
 dialog{border:1px solid var(--bd);border-radius:14px;padding:0;background:var(--card);color:var(--tx);width:min(340px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .sh{display:grid;gap:8px;padding:16px}.sh h2{font-size:17px;margin:0 0 4px}.sh .b{min-height:46px}
@@ -127,10 +131,13 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
     <form id="form" autocomplete="off">
       <div class="lb" style="margin-top:0"><label for="fTitle">Tiêu đề</label></div>
       <input id="fTitle" maxlength="300" placeholder="Ví dụ: Thư mục hồ sơ công trình">
+      <div class="lb"><label for="fGroup">Nhóm</label></div>
+      <input id="fGroup" name="pva-nhom" maxlength="60" list="groups" autocomplete="off" placeholder="SBFC, Lớp toán, Cá nhân… (có thể bỏ trống)"><datalist id="groups"></datalist>
       <div class="lb"><label for="fLink">Link (web, Google Drive…)</label><button class="b k" type="button" data-paste="fLink">Dán</button></div>
       <input id="fLink" maxlength="5000" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…">
       <div class="lb"><label for="fText">Nội dung</label><button class="b k" type="button" data-paste="fText">Dán</button></div>
       <textarea id="fText" maxlength="15000" placeholder="Đoạn chữ cần sao chép nhanh"></textarea>
+      <p class="mu" style="margin:5px 0 0">Gõ {tên}, {công trình}… ở chỗ cần thay. Khi sao chép app sẽ hỏi để điền. {ngày} tự lấy ngày hôm nay.</p>
       <div class="lb"><span>Ảnh (mã QR…)</span></div>
       <img id="fPrev" alt="Ảnh của mục này" hidden>
       <div class="row"><button class="b i" type="button" id="fPick">Chọn ảnh</button><button class="b k" type="button" id="fPasteImg">Dán ảnh</button><button class="b d" type="button" id="fDrop" hidden>Bỏ ảnh</button></div>
@@ -140,6 +147,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
   </section>
   <section id="listBox">
     <input id="q" type="search" name="pva-tim" autocomplete="off" readonly placeholder="Tìm theo tiêu đề, link, nội dung…" aria-label="Tìm">
+    <div id="chips" role="group" aria-label="Lọc theo nhóm" hidden></div>
     <div id="list" class="grid"></div>
     <div id="empty" class="empty" hidden></div>
   </section>
@@ -155,6 +163,11 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
     <footer>Tác giả: Phạm Văn An · Điện thoại: 0848.355.888<br>Phiên bản: <span id="ver"></span></footer>
   </section>
 </main>
+<dialog id="vDlg" aria-labelledby="vH"><form class="sh" id="vForm" autocomplete="off"><h2 id="vH">Điền vào chỗ trống</h2>
+  <div id="vIn"></div>
+  <button class="b p" type="submit" id="vOk">Xong</button>
+  <button class="b" type="button" id="vRaw">Giữ nguyên, không điền</button>
+  <button class="b" type="button" id="vNo">Đóng</button></form></dialog>
 <dialog id="shDlg" aria-labelledby="shH"><div class="sh"><h2 id="shH">Chia sẻ tới</h2>
   <button class="b p" type="button" id="shBoth">Ảnh và nội dung</button>
   <button class="b i" type="button" id="shImg">Chỉ ảnh</button>
@@ -169,7 +182,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.12';
+const APP_VERSION = '2026.12.04.13';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -346,7 +359,51 @@ $('shMore').onclick = shDo(async () => { if (!await sysShare(shText, shId)) toas
 $('shClose').onclick = () => $('shDlg').close();
 $('shDlg').onclick = e => { if (e.target === $('shDlg')) $('shDlg').close(); };
 
+/* ---------- Mẫu có chỗ trống {tên} ---------- */
+const VAR = /\{([^{}\n:;="'<>()]{1,40})\}/g;
+const varNames = it => [...new Set([...((it.text || '') + '\n' + (it.link || '')).matchAll(VAR)].map(m => m[1].trim()).filter(n => /\p{L}/u.test(n)))];
+let vCtx = null;
+function fill(it, label, cb) {
+  const names = varNames(it);
+  if (!names.length) return cb(it);
+  const now = new Date(), day = String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
+  vCtx = { it, cb, names };
+  $('vIn').replaceChildren(...names.flatMap((n, i) => {
+    const l = el('label', '', n), f = el('input');
+    f.id = l.htmlFor = 'v' + i; f.name = 'pva-dien-' + i; f.required = true; f.maxLength = 500; f.style.margin = '4px 0 10px';
+    f.value = /^(ngày|hôm nay)$/i.test(n) ? day : (cfg.vars || {})[n] || '';
+    return [l, f];
+  }));
+  $('vOk').textContent = label;
+  if (!$('vDlg').open) $('vDlg').showModal();
+  $('v0').focus(); $('v0').select();
+}
+$('vForm').onsubmit = e => {
+  e.preventDefault();
+  const { it, cb, names } = vCtx, val = {};
+  for (const [i, n] of names.entries()) { val[n] = $('v' + i).value.trim(); if (!val[n]) { $('v' + i).focus(); return toast('Chưa điền: ' + n); } }
+  cfg.vars = { ...cfg.vars };
+  for (const n of names) { delete cfg.vars[n]; cfg.vars[n] = val[n]; }       // nhớ lần điền trước trên máy này
+  for (const n of Object.keys(cfg.vars).slice(0, -50)) delete cfg.vars[n];   // tối đa 50 chỗ trống
+  saveCfg();
+  const put = (s, enc) => (s || '').replace(VAR, (m, n) => { const v = val[n.trim()]; return v === undefined ? m : enc ? encodeURIComponent(v) : v; });
+  $('vDlg').close();
+  cb({ ...it, text: put(it.text), link: put(it.link, !/^\{[^{}]*\}$/.test((it.link || '').trim())) });
+};
+$('vRaw').onclick = () => { $('vDlg').close(); vCtx.cb(vCtx.it); };
+$('vNo').onclick = () => $('vDlg').close();
+
 /* ---------- Danh sách ---------- */
+function groupsOf(all) { return [...new Set(all.map(x => x.group || '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')); }
+function renderChips(all) {
+  const gs = groupsOf(all), list = [['*', 'Tất cả', all.length], ...gs.map(g => ['g' + g, g, all.filter(x => x.group === g).length])];
+  const rest = all.filter(x => !x.group).length; if (gs.length && rest) list.push(['-', 'Chưa phân nhóm', rest]);
+  const cur = list.some(x => x[0] === cfg.grp) ? cfg.grp : '*';
+  $('chips').hidden = !gs.length;
+  $('chips').replaceChildren(...list.map(([k, name, n]) => { const b = el('button', '', name + ' (' + n + ')'); b.type = 'button'; b.setAttribute('aria-pressed', k === cur); b.onclick = () => { cfg.grp = k; saveCfg(); renderList(); }; return b; }));
+  $('groups').replaceChildren(...gs.map(g => { const o = el('option'); o.value = g; return o; }));
+  return x => cur === '*' || (cur === '-' ? !x.group : x.group === cur.slice(1));
+}
 const opened = new Set();
 const plain = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -364,7 +421,8 @@ function renderList() {
   const all = items.filter(x => !x.deleted);
   all.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.created - a.created);
   const no = new Map(all.map((x, i) => [x.id, i + 1]));   // số thứ tự không đổi khi tìm kiếm
-  const ls = all.filter(x => { const h = plain(x.title + ' ' + x.link + ' ' + x.text); return words.every(w => h.includes(w)); });
+  const inGroup = renderChips(all);
+  const ls = all.filter(x => { if (!inGroup(x)) return false; const h = plain(x.title + ' ' + (x.group || '') + ' ' + x.link + ' ' + x.text); return words.every(w => h.includes(w)); });
   const f = document.createDocumentFragment();
   for (const it of ls) {
     const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main mg'), r = el('div', 'row');
@@ -374,7 +432,7 @@ function renderList() {
     if (tab !== 'copy' && it.text) m.append(el('div', 'x', it.text));
     if (tab !== 'copy' && it.img) m.append(imgEl(it));
     const both = it.link && it.text, many = [it.link, it.text, it.img].filter(Boolean).length > 1;
-    const doCopy = () => it.img && !both && !it.link && !it.text ? copyImg(it.img, c) : copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c);
+    const doCopy = () => it.img && !both && !it.link && !it.text ? copyImg(it.img, c) : fill(it, 'Sao chép', it => copyText(compose(it), both ? 'Đã sao chép nội dung và link' : it.link ? 'Đã sao chép link' : 'Đã sao chép nội dung', c));
     if (tab === 'copy') {
       const d = el('div', 'dt');   // bấm tiêu đề để xem / thu gọn nội dung
       if (it.link) d.append(el('div', 'dl', it.link));
@@ -385,9 +443,9 @@ function renderList() {
       show(); c.append(m, d);
       r.append(btn('Sao chép', doCopy, 'p'));
       if (many && it.img) r.append(btn('Ảnh', () => copyImg(it.img, c), 'i'));
-      r.append(btn('Chia sẻ', () => share(compose(it), it.title, it.img), 's'));
+      r.append(btn('Chia sẻ', () => fill(it, 'Chia sẻ', it => share(compose(it), it.title, it.img)), 's'));
       const u = openable(it.link);
-      if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener'), 'o'));
+      if (u) r.append(btn('Mở', () => fill({ link: it.link }, 'Mở', x => { const v = openable(x.link); if (v) window.open(v, '_blank', 'noopener'); }), 'o'));
     } else {
       m.onclick = () => edit(it);
       r.append(btn('Sửa', () => edit(it), 's'), btn(it.pin ? 'Bỏ ghim' : 'Ghim lên đầu', () => change(it, { pin: !it.pin }), 'o'),
@@ -412,7 +470,7 @@ function change(it, o) {
 
 /* ---------- Biểu mẫu ---------- */
 function edit(it) {
-  editId = it.id; fImg = it.img ? { id: it.img } : null; fShow(); $('fTitle').value = it.title; $('fLink').value = it.link; $('fText').value = it.text;
+  editId = it.id; fImg = it.img ? { id: it.img } : null; fShow(); $('fTitle').value = it.title; $('fGroup').value = it.group || ''; $('fLink').value = it.link; $('fText').value = it.text;
   $('formTitle').textContent = 'Sửa mục'; $('fCancel').hidden = false; scrollTo({ top: 0 }); $('fTitle').focus();
 }
 let fImg = null, fBusy = false;   // {id} ảnh đã có, {blob,url} ảnh mới
@@ -448,7 +506,7 @@ $('fCancel').onclick = resetForm;
 $('form').onsubmit = async e => {
   e.preventDefault();
   if (fBusy) return;
-  const link = $('fLink').value.trim(), text = $('fText').value.trim() ? $('fText').value : '';
+  const link = $('fLink').value.trim(), text = $('fText').value.trim() ? $('fText').value : '', group = $('fGroup').value.trim().replace(/\s+/g, ' ');
   if (!link && !text && !fImg) { toast('Cần nhập link, nội dung hoặc ảnh'); $('fLink').focus(); return; }
   const title = $('fTitle').value.trim() || (text.trim() || link || 'Ảnh').split('\n')[0].slice(0, 60);
   let img = fImg ? fImg.id || '' : '';
@@ -460,13 +518,14 @@ $('form').onsubmit = async e => {
     finally { fBusy = false; }
   }
   const old = editId && items.find(x => x.id === editId);
-  if (old) change(old, { title, link, text, img, deleted: false });
+  if (old) change(old, { title, link, text, img, group, deleted: false });
   else {
     const now = Date.now();
-    items.push({ id: newId(), title, link, text, img, pin: false, created: now, updated: now, deleted: false, dirty: true });
+    items.push({ id: newId(), title, link, text, img, group, pin: false, created: now, updated: now, deleted: false, dirty: true });
     save(); syncSoon();
   }
-  resetForm(); render(); toast('Đã lưu');
+  if (cfg.grp && cfg.grp !== '*' && cfg.grp !== (group ? 'g' + group : '-')) { cfg.grp = '*'; saveCfg(); }   // để thấy ngay mục vừa lưu
+  resetForm(); $('fGroup').value = old ? '' : group; render(); toast('Đã lưu');
 };
 function newId() { return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
 document.querySelectorAll('[data-paste]').forEach(b => b.onclick = async () => {
@@ -530,6 +589,13 @@ async function doSync() {
     if (key !== cfg.key) return false;
     const at = new Map(sent.map(x => [x.id, x.updated]));
     const map = new Map(items.map(x => [x.id, x.dirty && at.get(x.id) === x.updated ? { ...x, dirty: false } : x]));
+    for (const x of j.items) {   // máy chủ cũ bỏ mất nhóm: giữ lại để gửi lại sau khi cập nhật Code.gs
+      const l = map.get(x.id);
+      if (l && l.group && !l.deleted && !('group' in x) && x.updated >= l.updated) {
+        map.set(x.id, { ...(x.updated > l.updated ? x : l), group: l.group, updated: x.updated + 1, dirty: true });
+        imgErr = imgErr || 'Máy chủ chưa hỗ trợ nhóm, cần cập nhật Code.gs';
+      }
+    }
     for (const x of j.items) { const l = map.get(x.id); if (!l || x.updated > l.updated) map.set(x.id, x); }
     const next = [...map.values()], changed = JSON.stringify(next) !== JSON.stringify(items);
     items = next; syncErr = imgErr;
@@ -569,7 +635,9 @@ $('lShow').onclick = () => { const s = $('lKey').type === 'password'; $('lKey').
 $('logout').onclick = () => {
   const n = items.filter(x => x.dirty).length;
   if (!confirm(n ? 'Còn ' + n + ' mục CHƯA đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi máy này?')) return;
-  clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; saveCfg();
+  clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; delete cfg.vars; delete cfg.grp; saveCfg();
+  for (const d of ['vDlg', 'shDlg']) if ($(d).open) $(d).close();
+  vCtx = null; $('vIn').replaceChildren(); $('chips').replaceChildren(); $('groups').replaceChildren();
   for (const r of imgs.values()) URL.revokeObjectURL(r.url);
   imgs.clear(); idb('readwrite', s => s.clear()).catch(() => { });
   items = []; opened.clear(); shText = shTitle = shId = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
@@ -602,7 +670,7 @@ $('impFile').onchange = async e => {
         const blob = unb64(String(x.imgData.data), String(x.imgData.type));
         if (blob.size > 660000) img = ''; else await imgPut(img, blob, false);
       }
-      const it = { id: /^k[a-z0-9]{6,40}$/.test(x.id) ? x.id : newId(), title: String(x.title || x.text || x.link || 'Ảnh').slice(0, 300), img, link: String(x.link || '').slice(0, 5000), text: String(x.text || '').slice(0, 15000), pin: !!x.pin, created: Number(x.created) || now, updated: now, deleted: false, dirty: true };
+      const it = { id: /^k[a-z0-9]{6,40}$/.test(x.id) ? x.id : newId(), title: String(x.title || x.text || x.link || 'Ảnh').slice(0, 300), img, group: String(x.group || '').slice(0, 60), link: String(x.link || '').slice(0, 5000), text: String(x.text || '').slice(0, 15000), pin: !!x.pin, created: Number(x.created) || now, updated: now, deleted: false, dirty: true };
       if (i >= 0) items[i] = it; else items.push(it);
       n++;
     }

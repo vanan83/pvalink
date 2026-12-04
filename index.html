@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PVA Link</title>
+<meta name="google" content="notranslate">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f766e">
@@ -117,7 +118,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.3';
+const APP_VERSION = '2026.12.04.4';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -166,9 +167,25 @@ async function writeClip(s) {
 }
 async function copyText(s, msg, card) {
   if (!await writeClip(s)) return toast('Trình duyệt không cho sao chép');
-  toast(msg);
+  toast(msg, 'Gửi Zalo', () => sendZalo(s));
   if (card) { card.classList.add('ok'); setTimeout(() => card.classList.remove('ok'), 1200); }
 }
+// Điện thoại: bảng chia sẻ của máy (chọn Zalo). Máy tính: chép sẵn rồi mở Zalo PC, vì Zalo PC không nhận nội dung từ web.
+let sharing = false;
+const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+async function sendZalo(s) {
+  if (sharing) return;
+  if (isPhone() && navigator.share) {
+    sharing = true;
+    try { await navigator.share({ text: s }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+    finally { sharing = false; }
+  }
+  if (!await writeClip(s)) return toast('Trình duyệt không cho sao chép');
+  toast('Đã chép. Chọn người nhận trong Zalo rồi dán (Ctrl+V)');
+  openZalo();
+}
+let openZalo = () => { location.href = 'zalo://'; };
 function openable(l) {
   l = (l || '').trim();
   if (/^(https?:|mailto:|tel:)/i.test(l)) return l;
@@ -205,11 +222,12 @@ function renderList() {
       m.onclick = doCopy;
       r.append(btn('Sao chép', doCopy, 'p'));
       if (both) r.append(btn('Chỉ link', () => copyText(it.link, 'Đã sao chép link', c)), btn('Chỉ nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c)));
+      r.append(btn('Gửi Zalo', () => sendZalo(compose(it))));
       const u = openable(it.link);
       if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener')));
     } else {
       m.onclick = () => edit(it);
-      r.append(btn('Sửa', () => edit(it)), btn(it.pin ? 'Bỏ ghim' : 'Ghim', () => change(it, { pin: !it.pin })),
+      r.append(btn('Sửa', () => edit(it)), btn(it.pin ? 'Bỏ ghim' : 'Ghim lên đầu', () => change(it, { pin: !it.pin })),
         btn('Xoá', () => {
           if (editId === it.id) resetForm();
           change(it, { deleted: true });

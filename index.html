@@ -48,6 +48,9 @@ textarea{min-height:120px;resize:vertical}
 .dt div{white-space:pre-wrap}.dt div+div{margin-top:8px}.dt .dl{color:var(--ac)}
 .card .hd~.row{padding:8px;gap:5px}
 .card .hd~.row .b{flex:1 1 auto;padding:8px 7px;font-size:13px;white-space:nowrap}
+.card .mg~.row{padding:0 8px 8px;gap:6px}.card .mg~.row .b{flex:1 1 auto}
+#form [type=submit]{flex:0 1 260px;min-height:46px;font-size:16px}
+@media(max-width:600px){#form [type=submit]{flex:1 1 0}}
 .card .mg{padding:0 0 12px}
 .card .mg .t{background:var(--head);padding:10px 12px;font-size:17px}
 .card .mg .l,.card .mg .x{margin:7px 12px 0}
@@ -157,7 +160,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.9';
+const APP_VERSION = '2026.12.04.10';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }

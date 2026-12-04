@@ -81,6 +81,16 @@ textarea{min-height:120px;resize:vertical}
 #pill{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ac);color:var(--act);border-radius:99px;padding:8px 18px;z-index:21;font-weight:600;white-space:nowrap}
 .spin::before{content:"";display:inline-block;width:13px;height:13px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px}
 @keyframes r{to{transform:rotate(360deg)}}
+/* thẻ: tiêu đề nổi nhất, nút màu nhạt */
+.card .hd,.card .hd:hover,.card .mg .t{background:#115e59;color:#fff}
+.card .hd::after{color:#fff}
+.card .hd .t,.card .mg .t{display:flex;align-items:center;gap:10px;min-width:0}
+.t .tx{min-width:0;overflow-wrap:anywhere}
+.no{flex:none;min-width:28px;height:28px;padding:0 6px;border-radius:99px;background:#fbbf24;color:#1f1300;font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+.card .row .b.p{background:#c9f2e8;color:#115e59}.card .row .b.k{background:#cff3fa;color:#155e75}.card .row .b.n{background:#ede9fe;color:#5b21b6}.card .row .b.i{background:#fce7f3;color:#9d174d}.card .row .b.s{background:#dbeafe;color:#1e40af}.card .row .b.o{background:#ffedd5;color:#9a3412}.card .row .b.d{background:#fee2e2;color:#991b1b}
+.card .row .b{border-color:transparent}
+.card .row .b:hover{filter:brightness(.94)}
+@media(prefers-color-scheme:dark){.card .row .b.p{background:#12403a;color:#99f6e4}.card .row .b.k{background:#123c49;color:#a5f3fc}.card .row .b.n{background:#33265c;color:#ddd6fe}.card .row .b.i{background:#4a1a35;color:#fbcfe8}.card .row .b.s{background:#1c2f5c;color:#bfdbfe}.card .row .b.o{background:#4a2a12;color:#fed7aa}.card .row .b.d{background:#4c1c1c;color:#fecaca}.card .row .b:hover{filter:brightness(1.2)}}
 dialog{border:1px solid var(--bd);border-radius:14px;padding:0;background:var(--card);color:var(--tx);width:min(340px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .sh{display:grid;gap:8px;padding:16px}.sh h2{font-size:17px;margin:0 0 4px}.sh .b{min-height:46px}
@@ -160,7 +170,7 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.10';
+const APP_VERSION = '2026.12.04.11';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -353,13 +363,14 @@ function render() {
 function renderList() {
   const words = plain($('q').value).split(/\s+/).filter(Boolean);
   const all = items.filter(x => !x.deleted);
-  const ls = all.filter(x => { const h = plain(x.title + ' ' + x.link + ' ' + x.text); return words.every(w => h.includes(w)); })
-    .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.created - a.created);
+  all.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.created - a.created);
+  const no = new Map(all.map((x, i) => [x.id, i + 1]));   // số thứ tự không đổi khi tìm kiếm
+  const ls = all.filter(x => { const h = plain(x.title + ' ' + x.link + ' ' + x.text); return words.every(w => h.includes(w)); });
   const f = document.createDocumentFragment();
   for (const it of ls) {
     const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main mg'), r = el('div', 'row');
     m.type = 'button';
-    m.append(el('div', 't', (it.pin ? '📌 ' : '') + it.title));
+    const ti = el('div', 't'); ti.append(el('span', 'no', no.get(it.id)), el('span', 'tx', (it.pin ? '📌 ' : '') + it.title)); m.append(ti);
     if (tab !== 'copy' && it.link) m.append(el('div', 'l', it.link));
     if (tab !== 'copy' && it.text) m.append(el('div', 'x', it.text));
     if (tab !== 'copy' && it.img) m.append(imgEl(it));

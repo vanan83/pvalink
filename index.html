@@ -61,6 +61,9 @@ textarea{min-height:120px;resize:vertical}
 #pill{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ac);color:var(--act);border-radius:99px;padding:8px 18px;z-index:21;font-weight:600;white-space:nowrap}
 .spin::before{content:"";display:inline-block;width:13px;height:13px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px}
 @keyframes r{to{transform:rotate(360deg)}}
+dialog{border:1px solid var(--bd);border-radius:14px;padding:0;background:var(--card);color:var(--tx);width:min(340px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.sh{display:grid;gap:8px;padding:16px}.sh h2{font-size:17px;margin:0 0 4px}.sh .b{min-height:46px}
 footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 </style>
 </head>
@@ -114,11 +117,17 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
     <footer>Tác giả: Phạm Văn An · Điện thoại: 0848.355.888<br>Phiên bản: <span id="ver"></span></footer>
   </section>
 </main>
+<dialog id="shDlg" aria-labelledby="shH"><div class="sh"><h2 id="shH">Chia sẻ tới</h2>
+  <button class="b" type="button" id="shZalo">Zalo</button>
+  <button class="b" type="button" id="shMail">Gmail</button>
+  <button class="b" type="button" id="shFb">Facebook (chỉ link)</button>
+  <button class="b" type="button" id="shMore">Ứng dụng khác…</button>
+  <button class="b" type="button" id="shClose">Đóng</button></div></dialog>
 <div id="pill" hidden></div>
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.4';
+const APP_VERSION = '2026.12.04.5';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -167,30 +176,46 @@ async function writeClip(s) {
 }
 async function copyText(s, msg, card) {
   if (!await writeClip(s)) return toast('Trình duyệt không cho sao chép');
-  toast(msg, 'Gửi Zalo', () => sendZalo(s));
+  toast(msg, 'Chia sẻ', () => share(s));
   if (card) { card.classList.add('ok'); setTimeout(() => card.classList.remove('ok'), 1200); }
 }
-// Điện thoại: bảng chia sẻ của máy (chọn Zalo). Máy tính: chép sẵn rồi mở Zalo PC, vì Zalo PC không nhận nội dung từ web.
-let sharing = false;
+// Điện thoại: bảng chia sẻ của máy (Zalo, Tin nhắn, Ghi chú…). Máy tính: bảng chọn trong app.
+let sharing = false, shText = '', shTitle = '';
 const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+async function sysShare(s) {   // true = đã mở được bảng chia sẻ (kể cả khi bấm huỷ)
+  if (!navigator.share) return false;
+  if (sharing) return true;
+  sharing = true;
+  try { await navigator.share({ text: s }); return true; }
+  catch (e) { return e.name === 'AbortError'; }
+  finally { sharing = false; }
+}
+async function share(s, title) {
+  if (isPhone() && await sysShare(s)) return;
+  shText = s; shTitle = title || '';
+  $('shFb').hidden = !/https?:\/\/\S+/.test(s); $('shMore').hidden = !navigator.share;
+  if (!$('shDlg').open) $('shDlg').showModal();
+}
 async function sendZalo(s) {
-  if (sharing) return;
-  if (isPhone() && navigator.share) {
-    sharing = true;
-    try { await navigator.share({ text: s }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
-    finally { sharing = false; }
-  }
   if (!await writeClip(s)) return toast('Trình duyệt không cho sao chép');
-  toast('Đã chép. Chọn người nhận trong Zalo rồi dán (Ctrl+V)');
+  toast(isPhone() ? 'Đã chép. Chọn người nhận trong Zalo rồi dán' : 'Đã chép. Chọn người nhận trong Zalo rồi dán (Ctrl+V)');
   openZalo();
 }
+let openTab = u => window.open(u, '_blank', 'noopener');
 let openZalo = () => { location.href = 'zalo://'; };
 function openable(l) {
   l = (l || '').trim();
   if (/^(https?:|mailto:|tel:)/i.test(l)) return l;
   return /^[\w-]+(\.[\w-]+)+([/?#:]\S*)?$/.test(l) ? 'https://' + l : '';
 }
+
+const shDo = fn => () => { $('shDlg').close(); fn(); };
+$('shZalo').onclick = shDo(() => sendZalo(shText));
+$('shMail').onclick = shDo(() => openTab('https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(shTitle) + '&body=' + encodeURIComponent(shText.slice(0, 1500))));
+$('shFb').onclick = shDo(() => openTab('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shText.match(/https?:\/\/\S+/)[0])));
+$('shMore').onclick = shDo(async () => { if (!await sysShare(shText)) toast('Máy này không mở được bảng chia sẻ'); });
+$('shClose').onclick = () => $('shDlg').close();
+$('shDlg').onclick = e => { if (e.target === $('shDlg')) $('shDlg').close(); };
 
 /* ---------- Danh sách ---------- */
 const plain = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
@@ -222,7 +247,7 @@ function renderList() {
       m.onclick = doCopy;
       r.append(btn('Sao chép', doCopy, 'p'));
       if (both) r.append(btn('Chỉ link', () => copyText(it.link, 'Đã sao chép link', c)), btn('Chỉ nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c)));
-      r.append(btn('Gửi Zalo', () => sendZalo(compose(it))));
+      r.append(btn('Chia sẻ', () => share(compose(it), it.title)));
       const u = openable(it.link);
       if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener')));
     } else {
@@ -337,7 +362,7 @@ $('logout').onclick = () => {
   const n = items.filter(x => x.dirty).length;
   if (!confirm(n ? 'Còn ' + n + ' mục CHƯA đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi máy này?')) return;
   clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; saveCfg();
-  items = []; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
+  items = []; shText = shTitle = ''; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
 };
 $('order').onchange = () => { cfg.order = $('order').value; saveCfg(); toast('Đã lưu'); };
 

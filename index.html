@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--bg:#f1f5f4;--card:#fff;--tx:#12211f;--mu:#5b6b69;--bd:#d8e1df;--ac:#0f766e;--act:#fff;--soft:#e0f2ef;--head:#c9e8e3;--sh:#1d4ed8;--sht:#fff;--err:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#16211f;--tx:#e8f1ef;--mu:#9bb0ac;--bd:#2a3936;--ac:#2dd4bf;--act:#06211d;--soft:#173531;--head:#1d453f;--sh:#93b4ff;--sht:#0b1a3a;--err:#ff8a80}}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#16211f;--tx:#e8f1ef;--mu:#9bb0ac;--bd:#2a3936;--ac:#2dd4bf;--act:#06211d;--soft:#173531;--head:#1d453f;--err:#ff8a80}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -31,7 +31,7 @@ h1{font-size:20px;margin:0}
 #sync{border:1px solid currentColor;background:none;border-radius:99px;padding:5px 12px;font-size:13px;color:inherit}
 nav{display:flex;gap:6px;margin-top:8px}
 nav button{flex:1;border:0;border-radius:9px;padding:9px 4px;background:rgba(255,255,255,.16);color:inherit;font-weight:600}
-nav button[aria-selected=true]{background:var(--card);color:var(--tx)}
+nav button[aria-selected=true]{background:#fbbf24;color:#1f1300}
 main{max-width:1112px;margin:auto;padding:14px 16px}
 input,textarea,select{width:100%;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:11px 12px;font-size:16px}
 textarea{min-height:120px;resize:vertical}
@@ -43,6 +43,9 @@ textarea{min-height:120px;resize:vertical}
 .card .hd:hover{background:var(--head);text-decoration:underline}
 .card .hd+.row{padding:8px;gap:5px}
 .card .hd+.row .b{padding:8px 7px;font-size:13px;white-space:nowrap}
+.card .mg{padding:0 0 12px}
+.card .mg .t{background:var(--head);padding:10px 12px;font-size:17px}
+.card .mg .l,.card .mg .x{margin:7px 12px 0}
 .b.s{background:var(--sh);border-color:var(--sh);color:var(--sht)}
 .card.ok{border-color:var(--ac);background:var(--soft)}
 .t{font-weight:700;overflow-wrap:anywhere}
@@ -51,11 +54,15 @@ textarea{min-height:120px;resize:vertical}
 .x{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .card .row{padding:0 12px 12px}
-.b{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px 13px;min-height:40px;font-size:14px;font-weight:600}
+.b{border:1px solid transparent;background:var(--head);border-radius:10px;padding:8px 13px;min-height:40px;font-size:14px;font-weight:600}
 .b.p{background:var(--ac);border-color:var(--ac);color:var(--act)}
-.b.d{color:var(--err)}
+.b.d{background:#b91c1c;color:#fff}
+.b.k{background:#0e7490;color:#fff}
+.b.n{background:#7c3aed;color:#fff}
+.b.o{background:#b45309;color:#fff}
+.b:hover:not(:disabled){filter:brightness(1.12)}
 .box{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
-.box h2{font-size:17px;margin:0 0 10px}
+.box h2{font-size:17px;margin:-16px -16px 14px;padding:10px 16px;background:var(--head);border-radius:13px 13px 0 0}
 .lb{display:flex;justify-content:space-between;align-items:end;gap:8px;margin:12px 0 5px;font-weight:600;font-size:14px}
 .lb .b{min-height:34px;padding:4px 12px}
 .mu{color:var(--mu);font-size:14px}
@@ -98,9 +105,9 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
     <form id="form" autocomplete="off">
       <div class="lb" style="margin-top:0"><label for="fTitle">Tiêu đề</label></div>
       <input id="fTitle" maxlength="300" placeholder="Ví dụ: Thư mục hồ sơ công trình">
-      <div class="lb"><label for="fLink">Link (web, Google Drive…)</label><button class="b" type="button" data-paste="fLink">Dán</button></div>
+      <div class="lb"><label for="fLink">Link (web, Google Drive…)</label><button class="b k" type="button" data-paste="fLink">Dán</button></div>
       <input id="fLink" maxlength="5000" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…">
-      <div class="lb"><label for="fText">Nội dung</label><button class="b" type="button" data-paste="fText">Dán</button></div>
+      <div class="lb"><label for="fText">Nội dung</label><button class="b k" type="button" data-paste="fText">Dán</button></div>
       <textarea id="fText" maxlength="15000" placeholder="Đoạn chữ cần sao chép nhanh"></textarea>
       <div class="row" style="margin-top:12px"><button class="b p" type="submit">Lưu</button><button class="b" type="button" id="fCancel" hidden>Huỷ sửa</button></div>
     </form>
@@ -117,22 +124,22 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
       <p class="mu" style="margin-top:0">Đăng xuất sẽ xoá dữ liệu khỏi máy này. Dữ liệu trên máy chủ vẫn còn.</p>
       <button class="b d" type="button" id="logout">Đăng xuất</button></div>
     <div class="box"><h2>Sao lưu</h2>
-      <div class="row"><button class="b" type="button" id="exp">Xuất tệp</button><button class="b" type="button" id="imp">Nhập tệp</button></div>
+      <div class="row"><button class="b p" type="button" id="exp">Xuất tệp</button><button class="b s" type="button" id="imp">Nhập tệp</button></div>
       <input id="impFile" type="file" accept=".json,application/json" hidden></div>
     <footer>Tác giả: Phạm Văn An · Điện thoại: 0848.355.888<br>Phiên bản: <span id="ver"></span></footer>
   </section>
 </main>
 <dialog id="shDlg" aria-labelledby="shH"><div class="sh"><h2 id="shH">Chia sẻ tới</h2>
-  <button class="b" type="button" id="shZalo">Zalo</button>
-  <button class="b" type="button" id="shMail">Gmail</button>
-  <button class="b" type="button" id="shFb">Facebook (chỉ link)</button>
-  <button class="b" type="button" id="shMore">Ứng dụng khác…</button>
+  <button class="b s" type="button" id="shZalo">Zalo</button>
+  <button class="b d" type="button" id="shMail">Gmail</button>
+  <button class="b n" type="button" id="shFb">Facebook (chỉ link)</button>
+  <button class="b k" type="button" id="shMore">Ứng dụng khác…</button>
   <button class="b" type="button" id="shClose">Đóng</button></div></dialog>
 <div id="pill" hidden></div>
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.6';
+const APP_VERSION = '2026.12.04.7';
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -241,7 +248,7 @@ function renderList() {
     .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.created - a.created);
   const f = document.createDocumentFragment();
   for (const it of ls) {
-    const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main'), r = el('div', 'row');
+    const c = el('div', 'card'), m = el('button', tab === 'copy' ? 'main hd' : 'main mg'), r = el('div', 'row');
     m.type = 'button';
     m.append(el('div', 't', (it.pin ? '📌 ' : '') + it.title));
     if (tab === 'copy') m.title = compose(it);   // rê chuột để xem, thẻ chỉ hiện tiêu đề cho gọn
@@ -252,13 +259,13 @@ function renderList() {
     if (tab === 'copy') {
       m.onclick = doCopy;
       r.append(btn('Sao chép', doCopy, 'p'));
-      if (both) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c)), btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c)));
+      if (both) r.append(btn('Link', () => copyText(it.link, 'Đã sao chép link', c), 'k'), btn('Nội dung', () => copyText(it.text, 'Đã sao chép nội dung', c), 'n'));
       r.append(btn('Chia sẻ', () => share(compose(it), it.title), 's'));
       const u = openable(it.link);
-      if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener')));
+      if (u) r.append(btn('Mở', () => window.open(u, '_blank', 'noopener'), 'o'));
     } else {
       m.onclick = () => edit(it);
-      r.append(btn('Sửa', () => edit(it)), btn(it.pin ? 'Bỏ ghim' : 'Ghim lên đầu', () => change(it, { pin: !it.pin })),
+      r.append(btn('Sửa', () => edit(it), 's'), btn(it.pin ? 'Bỏ ghim' : 'Ghim lên đầu', () => change(it, { pin: !it.pin }), 'o'),
         btn('Xoá', () => {
           if (editId === it.id) resetForm();
           change(it, { deleted: true });

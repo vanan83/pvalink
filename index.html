@@ -31,7 +31,7 @@ h1{font-size:20px;margin:0}
 nav{display:flex;gap:6px;margin-top:8px}
 nav button{flex:1;border:0;border-radius:9px;padding:9px 4px;background:rgba(255,255,255,.16);color:inherit;font-weight:600}
 nav button[aria-selected=true]{background:var(--card);color:var(--tx)}
-main{max-width:1080px;margin:auto;padding:14px 16px}
+main{max-width:1112px;margin:auto;padding:14px 16px}
 input,textarea,select{width:100%;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:11px 12px;font-size:16px}
 textarea{min-height:120px;resize:vertical}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px}
@@ -67,13 +67,23 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="bar"></div>
 <header><div class="in">
   <div class="top"><h1>PVA Link</h1><button id="sync" type="button"></button></div>
-  <nav role="tablist">
+  <nav id="nav" role="tablist">
     <button type="button" role="tab" data-tab="copy">Sao chép</button>
     <button type="button" role="tab" data-tab="manage">Quản lý</button>
     <button type="button" role="tab" data-tab="set">Cài đặt</button>
   </nav>
 </div></header>
 <main>
+  <section id="loginBox" class="box" style="max-width:420px;margin:24px auto" hidden>
+    <h2>Đăng nhập</h2>
+    <form id="login">
+      <input type="text" name="username" autocomplete="username" value="PVA Link" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:1px;width:1px;padding:0;border:0;pointer-events:none">
+      <div class="lb"><label for="lKey">Mã truy cập</label></div>
+      <input id="lKey" type="password" name="password" autocomplete="current-password" required>
+      <p id="lErr" role="alert" style="color:var(--err);margin:8px 0" hidden></p>
+      <div class="row" style="margin-top:12px"><button class="b p" type="submit" id="lBtn">Đăng nhập</button><button class="b" type="button" id="lShow">Hiện mã</button></div>
+    </form>
+  </section>
   <section id="formBox" class="box" hidden>
     <h2 id="formTitle">Thêm mục mới</h2>
     <form id="form" autocomplete="off">
@@ -87,20 +97,16 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
     </form>
   </section>
   <section id="listBox">
-    <input id="q" type="search" placeholder="Tìm theo tiêu đề, link, nội dung…" aria-label="Tìm">
+    <input id="q" type="search" name="pva-tim" autocomplete="off" readonly placeholder="Tìm theo tiêu đề, link, nội dung…" aria-label="Tìm">
     <div id="list" class="grid"></div>
     <div id="empty" class="empty" hidden></div>
   </section>
   <section id="setBox" hidden>
     <div class="box"><h2>Thứ tự khi có cả link và nội dung</h2>
       <select id="order" aria-label="Thứ tự sao chép"><option value="text">Nội dung trước, link sau</option><option value="link">Link trước, nội dung sau</option></select></div>
-    <div class="box"><h2>Đồng bộ máy tính và điện thoại</h2>
-      <div id="sUrlWrap"><div class="lb" style="margin-top:0"><label for="sUrl">URL Apps Script, hoặc link kết nối từ máy khác</label></div>
-      <input id="sUrl" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></div>
-      <div class="lb"><label for="sKey">Mã truy cập</label></div>
-      <input id="sKey" type="password" autocomplete="off">
-      <div class="row" style="margin-top:12px"><button class="b p" type="button" id="sSave">Kết nối</button><button class="b" type="button" id="sShare">Sao chép link kết nối</button><button class="b d" type="button" id="sOff">Ngắt kết nối</button></div>
-      <p class="mu">Link kết nối có chứa mã truy cập, chỉ gửi cho máy của bạn.</p></div>
+    <div class="box"><h2>Tài khoản</h2>
+      <p class="mu" style="margin-top:0">Đăng xuất sẽ xoá dữ liệu khỏi máy này. Dữ liệu trên máy chủ vẫn còn.</p>
+      <button class="b d" type="button" id="logout">Đăng xuất</button></div>
     <div class="box"><h2>Sao lưu</h2>
       <div class="row"><button class="b" type="button" id="exp">Xuất tệp</button><button class="b" type="button" id="imp">Nhập tệp</button></div>
       <input id="impFile" type="file" accept=".json,application/json" hidden></div>
@@ -111,17 +117,15 @@ footer{text-align:center;font-size:13px;color:var(--mu);padding:14px}
 <div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
 <script>
 'use strict';
-const APP_VERSION = '2026.12.04.2';
-const BUILTIN_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
-const URL_OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+const APP_VERSION = '2026.12.04.3';
+const SERVER_URL = 'https://script.google.com/macros/s/AKfycbwDUHxJztvi0EJMgEw_lszvhNObnWLIPFFVSP6od20alQYvvP1r6XLcQYJAu1ykrP0hEw/exec';
 const $ = id => document.getElementById(id);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn'); return false; } }
 let items = load('pvalink.items', []), cfg = load('pvalink.cfg', {}), tab = 'copy', editId = null, syncErr = '';
 const save = () => store('pvalink.items', items);
 const saveCfg = () => store('pvalink.cfg', cfg);
-const srv = () => cfg.url || BUILTIN_URL;
-const linked = () => !!(srv() && cfg.key);
+const linked = () => !!(cfg.key && cfg.authed);
 
 /* ---------- Thông báo ---------- */
 let toastT;
@@ -177,8 +181,10 @@ function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.c
 function btn(txt, fn, cls) { const b = el('button', 'b ' + (cls || ''), txt); b.type = 'button'; b.onclick = fn; return b; }
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  $('formBox').hidden = tab !== 'manage'; $('listBox').hidden = tab === 'set'; $('setBox').hidden = tab !== 'set';
-  if (tab !== 'set') renderList();
+  const on = linked();
+  $('loginBox').hidden = on; $('nav').hidden = $('sync').hidden = !on;
+  $('formBox').hidden = !on || tab !== 'manage'; $('listBox').hidden = !on || tab === 'set'; $('setBox').hidden = !on || tab !== 'set';
+  if (!on) $('list').replaceChildren(); else if (tab !== 'set') renderList();
   status();
 }
 function renderList() {
@@ -254,7 +260,7 @@ document.querySelectorAll('[data-paste]').forEach(b => b.onclick = async () => {
 let running = null, again = false, timer;
 function status() {
   const n = items.filter(x => x.dirty).length, s = $('sync');
-  s.textContent = !linked() ? 'Chỉ lưu trên máy này' : running ? 'Đang đồng bộ…' : syncErr ? 'Lỗi đồng bộ, thử lại' : n ? 'Chờ đồng bộ ' + n + ' mục' : 'Đã đồng bộ';
+  s.textContent = running ? 'Đang đồng bộ…' : syncErr ? 'Lỗi đồng bộ, thử lại' : n ? 'Chờ đồng bộ ' + n + ' mục' : 'Đã đồng bộ';
 }
 function syncSoon() { status(); clearTimeout(timer); if (linked()) timer = setTimeout(() => sync(), 800); }
 function sync() {
@@ -265,22 +271,23 @@ function sync() {
   return running;
 }
 async function doSync() {
-  const url = srv(), key = cfg.key, sent = items.filter(x => x.dirty).map(({ dirty, ...x }) => x);
+  const key = cfg.key, sent = items.filter(x => x.dirty).map(({ dirty, ...x }) => x);
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, items: sent }), signal: ctl.signal });
+    const r = await fetch(SERVER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, items: sent }), signal: ctl.signal });
     const j = JSON.parse(await r.text());
     if (!j.ok) throw Error(j.error || 'Máy chủ báo lỗi');
-    if (url !== srv() || key !== cfg.key) return false;
+    if (key !== cfg.key) return false;
     const at = new Map(sent.map(x => [x.id, x.updated]));
     const map = new Map(items.map(x => [x.id, x.dirty && at.get(x.id) === x.updated ? { ...x, dirty: false } : x]));
     for (const x of j.items) { const l = map.get(x.id); if (!l || x.updated > l.updated) map.set(x.id, x); }
     const next = [...map.values()], changed = JSON.stringify(next) !== JSON.stringify(items);
     items = next; syncErr = '';
-    if (changed) { save(); if (tab !== 'set') renderList(); }
+    if (changed) { save(); if (linked() && tab !== 'set') renderList(); }
     return true;
   } catch (e) {
     syncErr = e.name === 'AbortError' ? 'Máy chủ không phản hồi' : e instanceof TypeError ? 'Không có mạng hoặc sai URL' : e instanceof SyntaxError ? 'Máy chủ trả về sai dạng (kiểm tra quyền "Bất kỳ ai")' : e.message;
+    if (cfg.authed && key === cfg.key && /^Sai mã/.test(syncErr)) { delete cfg.authed; delete cfg.key; saveCfg(); render(); loginErr('Mã truy cập không đúng hoặc đã đổi. Hãy đăng nhập lại.'); }
     return false;
   } finally { clearTimeout(to); }
 }
@@ -290,30 +297,30 @@ async function syncUI(b) {
   toast(ok ? 'Đã đồng bộ' : 'Chưa đồng bộ được: ' + (syncErr || 'thử lại sau'));
   return ok;
 }
-$('sync').onclick = () => { if (linked()) syncUI($('sync')); else { tab = 'set'; render(); } };
-function parseConn(s) {
-  const h = s.split('#')[1]; if (!h) return null;
-  const p = new URLSearchParams(h), u = p.get('u'), k = p.get('k');
-  return u && k && URL_OK.test(u) ? { url: u, key: k } : null;
+$('sync').onclick = () => syncUI($('sync'));
+function loginErr(s) { $('lErr').textContent = s; $('lErr').hidden = !s; }
+async function login(key) {
+  if (!key || $('lBtn').disabled) return;
+  loginErr('');
+  const stop = busyStart($('lBtn'));
+  try {
+    if (running) await running;
+    cfg.key = key; syncErr = '';
+    items = items.map(x => ({ ...x, dirty: true }));   // mục còn trên máy này sẽ được gửi lên
+    running = doSync();
+    const ok = await running.finally(() => { running = null; });
+    if (ok) { cfg.authed = true; saveCfg(); $('lKey').value = ''; tab = 'copy'; $('q').value = ''; render(); toast('Đã đăng nhập'); }
+    else { delete cfg.key; loginErr(syncErr || 'Chưa đăng nhập được, thử lại'); }
+  } finally { stop(); }
 }
-async function connect(url, key, b) {
-  cfg.url = url; cfg.key = key; syncErr = ''; saveCfg();
-  items = items.map(x => ({ ...x, dirty: true })); save(); fillSet();
-  if (running) await running;
-  await syncUI(b);
-}
-function fillSet() { $('sUrl').value = srv(); $('sKey').value = cfg.key || ''; $('order').value = cfg.order || 'text'; $('sUrlWrap').hidden = !!BUILTIN_URL; }
-$('sSave').onclick = () => {
-  const raw = $('sUrl').value.trim(), c = parseConn(raw), url = c ? c.url : raw, key = c ? c.key : $('sKey').value.trim();
-  if (!URL_OK.test(url)) return toast('URL phải dạng https://script.google.com/macros/s/…/exec');
-  if (!key) return toast('Chưa nhập mã truy cập');
-  connect(url, key, $('sSave'));
+$('login').onsubmit = e => { e.preventDefault(); login($('lKey').value.trim()); };
+$('lShow').onclick = () => { const s = $('lKey').type === 'password'; $('lKey').type = s ? 'text' : 'password'; $('lShow').textContent = s ? 'Ẩn mã' : 'Hiện mã'; };
+$('logout').onclick = () => {
+  const n = items.filter(x => x.dirty).length;
+  if (!confirm(n ? 'Còn ' + n + ' mục CHƯA đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi máy này?')) return;
+  clearTimeout(timer); delete cfg.key; delete cfg.authed; delete cfg.url; saveCfg();
+  items = []; save(); syncErr = ''; resetForm(); $('q').value = ''; $('toast').hidden = true; render();
 };
-$('sShare').onclick = () => {
-  if (!linked()) return toast('Chưa kết nối');
-  copyText(location.href.split('#')[0] + '#' + new URLSearchParams({ u: srv(), k: cfg.key }), 'Đã sao chép link kết nối');
-};
-$('sOff').onclick = () => { delete cfg.url; delete cfg.key; syncErr = ''; saveCfg(); fillSet(); status(); toast('Đã ngắt, dữ liệu vẫn còn trên máy này'); };
 $('order').onchange = () => { cfg.order = $('order').value; saveCfg(); toast('Đã lưu'); };
 
 /* ---------- Sao lưu ---------- */
@@ -342,17 +349,13 @@ $('impFile').onchange = async e => {
 /* ---------- Khởi động ---------- */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); scrollTo(0, 0); });
 $('q').oninput = renderList;
-addEventListener('storage', e => { if (e.key === 'pvalink.items') { items = load('pvalink.items', []); render(); } if (e.key === 'pvalink.cfg') { cfg = load('pvalink.cfg', {}); fillSet(); status(); } });
+$('q').onfocus = $('q').onpointerdown = () => { $('q').readOnly = false; };   // chặn trình duyệt tự điền
+addEventListener('storage', e => { if (e.key === 'pvalink.items') { items = load('pvalink.items', []); render(); } if (e.key === 'pvalink.cfg') { cfg = load('pvalink.cfg', {}); $('order').value = cfg.order || 'text'; render(); } });
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 $('ver').textContent = APP_VERSION;
-fillSet(); render();
-const conn = parseConn(location.hash);
-if (conn) {
-  history.replaceState(null, '', location.pathname + location.search);
-  if (conn.url === srv() && conn.key === cfg.key) sync();
-  else if (confirm('Kết nối đồng bộ theo link này? Các mục trên máy sẽ được gửi lên máy chủ trong link. Chỉ đồng ý nếu link do chính bạn tạo.')) connect(conn.url, conn.key);
-} else sync();
+$('order').value = cfg.order || 'text';
+render(); sync();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 </script>
